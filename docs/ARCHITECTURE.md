@@ -1,4 +1,4 @@
-# Ouroboros v4.10.2 — Architecture & Reference
+# Ouroboros v4.10.3 — Architecture & Reference
 
 This document describes every component, page, button, API endpoint, and data flow.
 It is the single source of truth for how the system works. Keep it updated.
@@ -925,6 +925,7 @@ and a dedicated web UI tab.
 |-------|-------|------|-----------------|
 | `s0_code_parseable.py` | S0 | deterministic | Syntax errors in .py, broken .ipynb |
 | `s0_data_loadable.py` | S0 | deterministic | Data files pandas can't load |
+| `s2_data_profiling.py` | S2 | deterministic | Feature-target correlations, temporal leakage, zero-signal features, naïve baseline — runs without sandbox (always_run tag) |
 | `s2_oos_metrics.py` | S2 | sandbox | OOS accuracy/AUC/RMSE |
 | `s3_train_test_gap.py` | S3 | sandbox | Overfitting (gap > 0.10) |
 | `s4_target_leakage.py` | S4 | deterministic | Feature-target correlation > 0.95 |

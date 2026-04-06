@@ -1,4 +1,4 @@
-# Ouroboros v4.10.3 — Architecture & Reference
+# Ouroboros v4.10.4 — Architecture & Reference
 
 This document describes every component, page, button, API endpoint, and data flow.
 It is the single source of truth for how the system works. Keep it updated.
@@ -925,7 +925,7 @@ and a dedicated web UI tab.
 |-------|-------|------|-----------------|
 | `s0_code_parseable.py` | S0 | deterministic | Syntax errors in .py, broken .ipynb |
 | `s0_data_loadable.py` | S0 | deterministic | Data files pandas can't load |
-| `s2_data_profiling.py` | S2 | deterministic | Feature-target correlations, temporal leakage, zero-signal features, naïve baseline — runs without sandbox (always_run tag) |
+| `s2_data_profiling.py` | S2 | deterministic | Feature-target correlations, temporal leakage, zero-signal features, naïve baseline — runs without sandbox (always_run tag). Registered in check_manifest.json with `["tabular", "always_run"]` tags. |
 | `s2_oos_metrics.py` | S2 | sandbox | OOS accuracy/AUC/RMSE |
 | `s3_train_test_gap.py` | S3 | sandbox | Overfitting (gap > 0.10) |
 | `s4_target_leakage.py` | S4 | deterministic | Feature-target correlation > 0.95 |
@@ -1000,7 +1000,7 @@ ml-models-to-validate/         # inbox (resolved relative to DATA_DIR)
 
 ### Feedback & Evolution
 
-Four-tier feedback: Tier 0 (LLM self-assessment, weight 0.3), Tier 1 (improvement lift), Tier 2 (human, weight 1.0), Tier 3 (LLM cross-check, weight 0.5). Finding quality and recommendation quality tracked as independent dimensions. Graduated evolution gates: early phase (< 20 bundles with feedback) = low bar, mature phase = metric improvement required. Two literature scanning mechanisms: background (static queries, between validations) and per-model (dynamic queries from profile, during pipeline).
+Four-tier feedback: Tier 0 (LLM self-assessment, weight 0.3), Tier 1 (improvement lift), Tier 2 (human, weight 1.0), Tier 3 (LLM cross-check, weight 0.5). Finding quality and recommendation quality tracked as independent dimensions. Graduated evolution gates: early phase (< 20 bundles with feedback) = low bar, mature phase = metric improvement required. Two literature scanning mechanisms: background (static queries, between validations) and per-model (dynamic queries from profile, during pipeline). Per-model researcher uses domain-specific term boost scoring (v4.10.4): `_MIN_RELEVANCE=0.15`, `_DOMAIN_SPECIFIC_TERMS` set provides +0.25/term for shared domain keywords between model task and paper text (capped at +0.5). Synthesis (S9) now receives `data_analysis_note` indicating whether S2.DATA_PROFILING ran and on how many rows, plus evidence-grounded check formatting that injects correlation/temporal/baseline numbers into the LLM prompt.
 
 ### Docker Security
 

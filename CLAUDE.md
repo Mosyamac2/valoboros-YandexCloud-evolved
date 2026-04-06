@@ -1,7 +1,7 @@
 # CLAUDE.md — Ouroboros (Valoboros) — Self-Evolving ML Model Validation Platform
 
 **Upstream:** [joi-lab/ouroboros-desktop](https://github.com/joi-lab/ouroboros-desktop) — base codebase v4.10.2
-**Status:** Valoboros validation platform **fully implemented** — 28 validation modules, 22 tools, 10 seed checks, 4 API endpoints, web UI tab, Docker deployment, 139+ validation-specific tests.
+**Status:** Valoboros validation platform **fully implemented** — 28 validation modules, 22 tools, 9 seed checks, 4 API endpoints, web UI tab, Docker deployment, 139+ validation-specific tests.
 **Constitution:** BIBLE.md v5.0 — Mission: detect real problems, provide feasible recommendations, continuously grow as a validation expert.
 
 ---
@@ -142,10 +142,10 @@ ouroboros-desktop/
 │   │   ├── literature_scanner.py # Background arxiv scanning (7 queries)
 │   │   ├── methodology_evolver.py # Autonomous check evolution
 │   │   ├── watcher.py           # Folder watcher for auto-ingestion
-│   │   └── checks/              # 10 seed checks + agent-created checks
+│   │   └── checks/              # 9 seed checks + agent-created checks
 │   │       ├── check_manifest.json
 │   │       ├── s0_code_parseable.py, s0_data_loadable.py
-│   │       ├── s2_data_profiling.py, s2_oos_metrics.py, s3_train_test_gap.py
+│   │       ├── s2_oos_metrics.py, s3_train_test_gap.py
 │   │       ├── s4_target_leakage.py, s5_disparate_impact.py
 │   │       ├── s6_feature_importance.py, s7_perturbation.py
 │   │       └── s8_code_smells.py
@@ -343,13 +343,13 @@ These are the unique self-improvement infrastructure. Removing any one degrades 
 
 All adaptation levels are **COMPLETE**. The validation platform is fully implemented.
 
-### What exists now (28 validation modules, 22 tools, 10 seed checks, 19 test files)
+### What exists now (28 validation modules, 22 tools, 9 seed checks, 19 test files)
 
 | Layer | Modules | Status |
 |-------|---------|--------|
 | **Types & Config** | `types.py` (14 dataclasses), `config_loader.py`, 25 config keys in `config.py` | Done |
 | **Sandbox** | `sandbox.py` — RLIMIT_AS/CPU, unshare --net, 1MB output cap, notebook support | Done |
-| **Check System** | `check_registry.py` (CRUD + tag filtering), 10 seed checks in `checks/` | Done |
+| **Check System** | `check_registry.py` (CRUD + tag filtering), 9 seed checks in `checks/` | Done |
 | **Pipeline** | `pipeline.py` (S0-S9 with hard gates, methodology filtering, execution logging) | Done |
 | **Comprehension** | `artifact_comprehension.py` (LLM), `dependency_extractor.py` (AST) | Done |
 | **Research** | `model_researcher.py` (per-model arxiv), `literature_scanner.py` (background) | Done |

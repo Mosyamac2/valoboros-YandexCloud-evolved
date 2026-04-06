@@ -35,6 +35,9 @@ For each failed check, produce an improvement recommendation.
 ## Model Profile
 {model_profile}
 
+## Data Analysis Coverage
+{data_analysis_note}
+
 ## Failed Checks
 {failed_checks}
 
@@ -67,6 +70,52 @@ If there are no failed checks, return an empty array: []
 """
 
 
+def _format_check_for_synthesis(c: "CheckResult") -> str:
+    """Format a CheckResult for the synthesis prompt, including key evidence for data profiling."""
+    base = f"- [{c.check_id}] {c.severity}: {c.details} (score={c.score})"
+    if c.evidence:
+        if c.check_id == "S2.DATA_PROFILING":
+            # Include key quantitative evidence so LLM can make specific recommendations
+            key_ev: dict = {}
+            for k in [
+                "high_correlation_features", "zero_signal_features",
+                "temporal_analysis", "naive_baseline", "missed_opportunity_features",
+                "target_stats",
+            ]:
+                if k in c.evidence:
+                    key_ev[k] = c.evidence[k]
+            if key_ev:
+                ev_str = json.dumps(key_ev, ensure_ascii=False)[:600]
+                base += f"\n  Evidence: {ev_str}"
+        elif len(json.dumps(c.evidence, ensure_ascii=False)) < 300:
+            base += f"\n  Evidence: {json.dumps(c.evidence, ensure_ascii=False)}"
+    return base
+
+
+def _build_data_analysis_note(prior_stages: list["ValidationStageResult"] | None) -> tuple[str, bool]:
+    """Scan prior stages for S2.DATA_PROFILING results. Returns (note, found)."""
+    if not prior_stages:
+        return (
+            "WARNING: No quantitative data analysis was performed. "
+            "All findings are from code review only. Recommendations must be marked as preliminary.",
+            False,
+        )
+    for stage_result in prior_stages:
+        for check in stage_result.checks:
+            if check.check_id == "S2.DATA_PROFILING":
+                rows = check.evidence.get("shape", {}).get("rows", "unknown") if check.evidence else "unknown"
+                return (
+                    f"Quantitative data analysis WAS performed (S2.DATA_PROFILING ran on {rows} rows). "
+                    f"Recommendations should cite specific numbers from the evidence.",
+                    True,
+                )
+    return (
+        "WARNING: No quantitative data analysis was performed (S2.DATA_PROFILING did not run). "
+        "All findings are from code review only. Recommendations must be marked as preliminary.",
+        False,
+    )
+
+
 async def run_stage(
     bundle_dir: Path,
     model_profile: ModelProfile,
@@ -93,10 +142,13 @@ async def run_stage(
             error_message=None,
         )
 
+    # Determine whether quantitative data analysis was performed
+    data_analysis_note, _has_data = _build_data_analysis_note(prior_stages)
+
     # Try LLM synthesis
     try:
         recommendations = await _call_llm_synthesis(
-            model_profile, failed_checks, config,
+            model_profile, failed_checks, config, data_analysis_note,
         )
     except Exception as exc:
         log.warning("LLM synthesis failed, using fallback: %s", exc)
@@ -148,16 +200,15 @@ async def _call_llm_synthesis(
     model_profile: ModelProfile,
     failed_checks: list[CheckResult],
     config: ValidationConfig,
+    data_analysis_note: str = "",
 ) -> list[ImprovementRecommendation]:
     """Call LLM to generate recommendations from failed checks."""
     from ouroboros.llm import LLMClient
 
-    checks_text = "\n".join(
-        f"- [{c.check_id}] {c.severity}: {c.details} (score={c.score})"
-        for c in failed_checks
-    )
+    checks_text = "\n".join(_format_check_for_synthesis(c) for c in failed_checks)
     prompt = _SYNTHESIS_PROMPT.format(
         model_profile=json.dumps(model_profile.to_dict(), indent=2),
+        data_analysis_note=data_analysis_note or "Data analysis coverage unknown.",
         failed_checks=checks_text,
     )
 

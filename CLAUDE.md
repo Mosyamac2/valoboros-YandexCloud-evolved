@@ -145,7 +145,7 @@ ouroboros-desktop/
 │   │   └── checks/              # 10 seed checks + agent-created checks
 │   │       ├── check_manifest.json
 │   │       ├── s0_code_parseable.py, s0_data_loadable.py
-│   │       ├── s2_oos_metrics.py, s3_train_test_gap.py
+│   │       ├── s2_data_profiling.py, s2_oos_metrics.py, s3_train_test_gap.py
 │   │       ├── s4_target_leakage.py, s5_disparate_impact.py
 │   │       ├── s6_feature_importance.py, s7_perturbation.py
 │   │       └── s8_code_smells.py

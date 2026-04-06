@@ -1,4 +1,4 @@
-# Ouroboros v4.10.5 — Architecture & Reference
+# Ouroboros v4.10.6 — Architecture & Reference
 
 This document describes every component, page, button, API endpoint, and data flow.
 It is the single source of truth for how the system works. Keep it updated.
@@ -932,7 +932,7 @@ and a dedicated web UI tab.
 | `s5_disparate_impact.py` | S5 | deterministic | Disparate impact ratio outside 0.8-1.25 |
 | `s6_feature_importance.py` | S6 | sandbox | Negative permutation importance |
 | `s7_perturbation.py` | S7 | sandbox | > 20% prediction change from +1 std |
-| `s8_code_smells.py` | S8 | deterministic | Hardcoded paths, missing seeds, no split |
+| `s8_code_smells.py` | S8 | deterministic | Hardcoded paths, missing seeds, no split; **notebook cell ordering** (AST forward-reference detection, severity=critical when found) |
 
 ### Tools (`ouroboros/tools/`)
 
@@ -1000,7 +1000,7 @@ ml-models-to-validate/         # inbox (resolved relative to DATA_DIR)
 
 ### Feedback & Evolution
 
-Four-tier feedback: Tier 0 (LLM self-assessment, weight 0.3), Tier 1 (improvement lift), Tier 2 (human, weight 1.0), Tier 3 (LLM cross-check, weight 0.5). Finding quality and recommendation quality tracked as independent dimensions. Graduated evolution gates: early phase (< 20 bundles with feedback) = low bar, mature phase = metric improvement required. Two literature scanning mechanisms: background (static queries, between validations) and per-model (dynamic queries from profile, during pipeline). Per-model researcher uses keyword-heuristic relevance scoring with `_MIN_RELEVANCE=0.3`. Papers scoring below this threshold are excluded from risk insights. `EffectivenessTracker` (v4.10.5) uses `/data/validations/validation_findings.jsonl` as the canonical path for finding/recommendation feedback records (not `/data/validation_findings.jsonl`). `_run_always_run_checks()` in `ValidationPipeline` dispatches checks tagged `always_run` even when S1 fails — `S2.DATA_PROFILING` is the primary such check, providing quantitative data analysis (feature-target correlations, temporal leakage, naïve baseline) without requiring model code execution.
+Four-tier feedback: Tier 0 (LLM self-assessment, weight 0.3), Tier 1 (improvement lift), Tier 2 (human, weight 1.0), Tier 3 (LLM cross-check, weight 0.5). Finding quality and recommendation quality tracked as independent dimensions. Graduated evolution gates: early phase (< 20 bundles with feedback) = low bar, mature phase = metric improvement required. Two literature scanning mechanisms: background (static queries, between validations) and per-model (dynamic queries from profile, during pipeline). Per-model researcher uses keyword-heuristic relevance scoring with `_MIN_RELEVANCE=0.15` (lowered from 0.3 in v4.10.6). Domain-specific term boost (`_DOMAIN_BOOST_TERMS`): 5 domain lists (financial, tabular_ml, nlp, time_series, medical) add +0.2 when a domain matches both the model profile and the paper text, so domain-relevant papers pass the threshold even without exact framework/algorithm name matches. Papers scoring below `_MIN_RELEVANCE` are excluded from risk insights. `EffectivenessTracker` (v4.10.5) uses `/data/validations/validation_findings.jsonl` as the canonical path for finding/recommendation feedback records (not `/data/validation_findings.jsonl`). `_run_always_run_checks()` in `ValidationPipeline` dispatches checks tagged `always_run` even when S1 fails — `S2.DATA_PROFILING` is the primary such check, providing quantitative data analysis (feature-target correlations, temporal leakage, naïve baseline) without requiring model code execution.
 
 ### Docker Security
 

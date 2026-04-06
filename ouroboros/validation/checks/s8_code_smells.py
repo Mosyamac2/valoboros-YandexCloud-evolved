@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 from typing import Any
@@ -53,6 +54,12 @@ def run(bundle_dir: Path, model_profile: dict[str, Any], sandbox=None) -> CheckR
                         all_code += src + "\n"
                         for m in _HARDCODED_PATH_RE.finditer(src):
                             findings.append(f"Hardcoded path in {f.name}: {m.group(0)}")
+
+                # Check for notebook cell ordering issues
+                cell_order_issues = _check_notebook_cell_order(f, nb)
+                findings.extend(cell_order_issues)
+                if cell_order_issues:
+                    evidence.setdefault("cell_order_issues", []).extend(cell_order_issues)
             except Exception:
                 continue
 
@@ -74,13 +81,16 @@ def run(bundle_dir: Path, model_profile: dict[str, Any], sandbox=None) -> CheckR
 
     if findings:
         evidence["findings"] = findings
+        # Cell order issues are critical — notebook can't be reproduced
+        cell_order = evidence.get("cell_order_issues", [])
+        severity = "critical" if cell_order else "warning"
         return CheckResult(
             check_id=CHECK_ID, check_name="Code smells",
-            severity="warning", passed=False,
+            severity=severity, passed=False,
             score=None,
-            details=f"{len(findings)} code smell(s) found: {'; '.join(findings)}",
+            details=f"{len(findings)} code smell(s) found: {'; '.join(findings[:5])}",
             evidence=evidence, methodology_version="seed",
-            improvement_suggestion="; ".join(findings),
+            improvement_suggestion="; ".join(findings[:5]),
         )
 
     return CheckResult(
@@ -89,3 +99,121 @@ def run(bundle_dir: Path, model_profile: dict[str, Any], sandbox=None) -> CheckR
         details="No code smells detected.",
         evidence={}, methodology_version="seed", improvement_suggestion=None,
     )
+
+
+def _check_notebook_cell_order(notebook_path: Path, nb: dict[str, Any]) -> list[str]:
+    """Detect forward-reference bugs: variable used in cell N before defined in cell N+k.
+
+    Strategy: walk cells in order, collecting all assignment targets (defined names).
+    For each cell, check if it loads any names not yet in the cumulative defined set
+    and not built-in. Flag the first 3 such violations.
+
+    This catches the exact bug found in the consumer loans model:
+      - Cell 8 references `features` (used in model.fit)
+      - Cell 9 defines `features = [...]`
+    A clean top-to-bottom run fails with NameError.
+    """
+    cells = [
+        c for c in nb.get("cells", [])
+        if c.get("cell_type") == "code"
+    ]
+    if len(cells) < 2:
+        return []
+
+    defined: set[str] = set()
+    issues: list[str] = []
+
+    # Python built-ins — these are always available, don't flag them
+    import builtins
+    builtins_set = set(dir(builtins))
+
+    for cell_idx, cell in enumerate(cells):
+        src = "".join(cell.get("source", []))
+        if not src.strip() or src.strip().startswith("#"):
+            continue
+        try:
+            tree = ast.parse(src)
+        except SyntaxError:
+            continue
+
+        # Collect names USED in this cell (Load context)
+        loaded: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                loaded.add(node.id)
+
+        # Check for forward references: loaded but not yet defined and not built-in
+        forward_refs = loaded - defined - builtins_set
+        if forward_refs:
+            # Filter to names that WILL be defined in a later cell (true forward refs)
+            later_defined: set[str] = set()
+            for future_cell in cells[cell_idx + 1:]:
+                future_src = "".join(future_cell.get("source", []))
+                try:
+                    future_tree = ast.parse(future_src)
+                except SyntaxError:
+                    continue
+                for node in ast.walk(future_tree):
+                    if isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign,
+                                         ast.FunctionDef, ast.ClassDef, ast.Import,
+                                         ast.ImportFrom)):
+                        for target_name in _get_assigned_names(node):
+                            later_defined.add(target_name)
+
+            true_forward = forward_refs & later_defined
+            if true_forward:
+                sample = sorted(true_forward)[:3]
+                issues.append(
+                    f"{notebook_path.name} cell {cell_idx + 1}: uses "
+                    f"{sample} before they are defined (forward reference — "
+                    f"clean top-to-bottom run will fail with NameError)"
+                )
+                if len(issues) >= 3:
+                    break
+
+        # Collect names DEFINED in this cell (store to cumulative set)
+        for node in ast.walk(tree):
+            for name in _get_assigned_names(node):
+                defined.add(name)
+
+    return issues
+
+
+def _get_assigned_names(node: ast.AST) -> list[str]:
+    """Extract variable names being assigned/defined in an AST node."""
+    names: list[str] = []
+    if isinstance(node, ast.Assign):
+        for target in node.targets:
+            names.extend(_names_from_target(target))
+    elif isinstance(node, (ast.AugAssign, ast.AnnAssign)):
+        names.extend(_names_from_target(node.target))
+    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        names.append(node.name)
+    elif isinstance(node, ast.Import):
+        for alias in node.names:
+            names.append(alias.asname or alias.name.split(".")[0])
+    elif isinstance(node, ast.ImportFrom):
+        for alias in node.names:
+            if alias.name != "*":
+                names.append(alias.asname or alias.name)
+    elif isinstance(node, ast.For):
+        names.extend(_names_from_target(node.target))
+    elif isinstance(node, ast.With):
+        for item in node.items:
+            if item.optional_vars:
+                names.extend(_names_from_target(item.optional_vars))
+    return names
+
+
+def _names_from_target(target: ast.AST) -> list[str]:
+    """Recursively extract all names from an assignment target."""
+    if isinstance(target, ast.Name):
+        return [target.id]
+    if isinstance(target, (ast.Tuple, ast.List)):
+        result: list[str] = []
+        for elt in target.elts:
+            result.extend(_names_from_target(elt))
+        return result
+    if isinstance(target, ast.Starred):
+        return _names_from_target(target.value)
+    return []

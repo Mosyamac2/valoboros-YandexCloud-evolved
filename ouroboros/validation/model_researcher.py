@@ -85,7 +85,34 @@ _DOMAIN_TO_CATEGORIES: dict[str, str] = {
 }
 _DEFAULT_CATEGORIES = "cat:cs.LG OR cat:stat.ML"
 
-_MIN_RELEVANCE = 0.3
+_MIN_RELEVANCE = 0.15
+
+# Domain-specific terms that boost relevance when found in paper title/abstract.
+# Keys are domain labels; values are lists of high-signal keywords.
+# A paper gets a +0.2 boost for each domain list that contains any matching term.
+_DOMAIN_BOOST_TERMS: dict[str, list[str]] = {
+    "financial": [
+        "credit", "loan", "mortgage", "prepayment", "default", "fraud",
+        "transaction", "bank", "financial", "fintech", "payment", "risk",
+        "scoring", "lending", "delinquency", "churn",
+    ],
+    "tabular_ml": [
+        "xgboost", "lightgbm", "catboost", "gradient boosting", "random forest",
+        "tabular", "feature importance", "shap", "structured data",
+    ],
+    "nlp": [
+        "bert", "transformer", "text classification", "sentiment", "nlp",
+        "language model", "token", "sequence", "embedding",
+    ],
+    "time_series": [
+        "time series", "temporal", "forecasting", "sequential", "autoregressive",
+        "volatility", "stock", "financial time",
+    ],
+    "medical": [
+        "clinical", "patient", "diagnosis", "medical", "health", "survival",
+        "ehr", "hospital", "disease", "mortality",
+    ],
+}
 
 _SYNTHESIS_PROMPT = """\
 You are preparing to validate a {model_type} model ({algorithm}, {framework})
@@ -343,7 +370,15 @@ class ModelResearcher:
     # ------------------------------------------------------------------
 
     def _score_relevance(self, paper: dict[str, Any], profile: ModelProfile) -> float:
-        """Score how relevant a paper is to THIS specific model."""
+        """Score how relevant a paper is to THIS specific model.
+
+        Scoring layers (each capped so total never exceeds 1.0):
+        1. Generic validation keywords: +0.1 each (max 0.3)
+        2. Model-specific framework/algorithm: +0.3 / +0.3 / +0.2
+        3. Task domain keywords from profile: +0.2 each
+        4. Domain boost: +0.2 for each domain list where any term matches
+           (financial, tabular_ml, nlp, time_series, medical)
+        """
         text = (paper.get("title", "") + " " + paper.get("abstract", "")).lower()
         score = 0.0
 
@@ -372,6 +407,21 @@ class ModelResearcher:
                         pass
         for kw in self._extract_domain_keywords(rich_text):
             if kw in text:
+                score += 0.2
+
+        # Domain-specific term boost: identifies topically relevant papers
+        # even when the exact framework/algorithm name is absent.
+        # Infer which domains apply from the model profile + task description.
+        profile_text = (
+            profile.task_description + " " + profile.framework + " " +
+            profile.model_type + " " + profile.algorithm
+        ).lower()
+        for _domain, terms in _DOMAIN_BOOST_TERMS.items():
+            # Only apply boost for domains actually relevant to this model
+            domain_matches_model = any(t in profile_text for t in terms)
+            # Check if paper discusses this domain
+            domain_matches_paper = any(t in text for t in terms)
+            if domain_matches_model and domain_matches_paper:
                 score += 0.2
 
         return min(score, 1.0)

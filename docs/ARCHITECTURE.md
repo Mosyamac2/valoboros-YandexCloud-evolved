@@ -871,7 +871,7 @@ automatically on completion or via `kill_all_tracked_subprocesses()` on panic.
 ## Validation Platform (Valoboros)
 
 Ouroboros (Valoboros) includes a self-improving ML model validation platform
-with 28 Python modules, 9 seed checks, 22 LLM-callable tools, 4 API endpoints,
+with 28 Python modules, 10 seed checks, 22 LLM-callable tools, 4 API endpoints,
 and a dedicated web UI tab.
 
 ### Core Modules (`ouroboros/validation/`)

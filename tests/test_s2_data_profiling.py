@@ -13,8 +13,6 @@ Validates:
 from __future__ import annotations
 
 import csv
-import json
-import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -116,7 +114,6 @@ class TestFeatureCorrelations:
         """r > 0.9 with target triggers critical finding."""
         import pandas as pd
         from ouroboros.validation.checks.s2_data_profiling import _compute_feature_correlations
-        import io
         # Perfect correlation
         df = pd.DataFrame({"y": range(100), "x_leak": range(100), "x_noise": [i % 5 for i in range(100)]})
         corrs = _compute_feature_correlations(df, "y", ["x_leak", "x_noise"])

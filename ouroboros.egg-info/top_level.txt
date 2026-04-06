@@ -1,5 +1,0 @@
-ouroboros
-server
-supervisor
-web
-webview

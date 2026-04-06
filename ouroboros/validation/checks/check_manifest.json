@@ -29,7 +29,7 @@
     "check_id": "S2.DATA_PROFILING",
     "stage": "S2",
     "name": "Data profiling",
-    "description": "Comprehensive data analysis on raw files — runs without sandbox/model execution. Computes descriptive stats, feature-target correlations (leakage detection), naive baseline performance, temporal leakage, and zero-signal feature detection. Produces quantitative findings even when S1 fails.",
+    "description": "Deterministic data analysis: feature-target correlations, zero-signal features, temporal leakage, naive baseline. Runs without sandbox (always_run tag).",
     "check_type": "deterministic",
     "enabled": true,
     "created_by": "evolution_1",

@@ -85,10 +85,7 @@ _DOMAIN_TO_CATEGORIES: dict[str, str] = {
 }
 _DEFAULT_CATEGORIES = "cat:cs.LG OR cat:stat.ML"
 
-_MIN_RELEVANCE = 0.15  # Lowered from 0.3 — scorer underestimates domain relevance
-
-# Domain-specific terms used to boost relevance scoring for matching models
-_DOMAIN_SPECIFIC_TERMS = frozenset(_DOMAIN_TO_CATEGORIES.keys())
+_MIN_RELEVANCE = 0.3
 
 _SYNTHESIS_PROMPT = """\
 You are preparing to validate a {model_type} model ({algorithm}, {framework})
@@ -376,17 +373,6 @@ class ModelResearcher:
         for kw in self._extract_domain_keywords(rich_text):
             if kw in text:
                 score += 0.2
-
-        # Domain-specific term boost: if model's task domain (loan, credit, fraud, etc.)
-        # appears in the paper, give a strong relevance signal (max +0.5 total).
-        task_lower = rich_text.lower()
-        domain_boost = 0.0
-        for term in _DOMAIN_SPECIFIC_TERMS:
-            if term in task_lower and term in text:
-                domain_boost += 0.25
-                if domain_boost >= 0.5:
-                    break
-        score += domain_boost
 
         return min(score, 1.0)
 

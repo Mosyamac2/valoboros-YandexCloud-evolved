@@ -363,20 +363,22 @@ class TestRunAlwaysRunChecks:
         )
 
         pipeline = ValidationPipeline("test", bundle_dir, repo_dir, config)
-        result = await pipeline._run_always_run_checks("S2", "Performance (data profiling)", profile)
+        result = await pipeline._run_always_run_checks(profile)
 
         # Should have run S2.DATA_PROFILING (the only always_run check)
+        assert result is not None, "Expected a stage result, got None"
         check_ids = [c.check_id for c in result.checks]
         assert "S2.DATA_PROFILING" in check_ids, f"Expected S2.DATA_PROFILING in {check_ids}"
         assert result.stage == "S2"
 
     @pytest.mark.asyncio
-    async def test_always_run_returns_empty_for_unknown_stage(self, tmp_path):
-        """No always_run checks for stage S9 — should return empty."""
+    async def test_always_run_returns_none_when_no_always_run_checks(self, tmp_path):
+        """When no always_run checks exist, _run_always_run_checks returns None."""
         import sys
         sys.path.insert(0, str(Path(__file__).parent.parent))
         from ouroboros.validation.pipeline import ValidationPipeline
         from ouroboros.validation.types import ValidationConfig, ModelProfile
+        from unittest.mock import patch
 
         config = ValidationConfig()
         repo_dir = Path(__file__).parent.parent
@@ -389,7 +391,8 @@ class TestRunAlwaysRunChecks:
             algorithm="test", data_format="tabular",
         )
         pipeline = ValidationPipeline("test", bundle_dir, repo_dir, config)
-        result = await pipeline._run_always_run_checks("S9", "Synthesis", profile)
-        # S9 has no always_run checks
-        assert result.checks == []
-        assert result.stage == "S9"
+        # Patch list_checks to return no always_run checks
+        with patch.object(pipeline._check_registry, "list_checks", return_value=[]):
+            result = await pipeline._run_always_run_checks(profile)
+        # No always_run checks → None
+        assert result is None

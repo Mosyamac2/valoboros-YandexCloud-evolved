@@ -132,8 +132,11 @@ class EffectivenessTracker:
 
     def __init__(self, data_root: Path, maturity_threshold: int = 20) -> None:
         self._data_root = Path(data_root)
-        self._findings_path = self._data_root / "validation_findings.jsonl"
-        self._recs_path = self._data_root / "validation_recommendations.jsonl"
+        # Findings live under validations/ subdirectory to keep them with bundle data
+        _validations_dir = self._data_root / "validations"
+        _validations_dir.mkdir(parents=True, exist_ok=True)
+        self._findings_path = _validations_dir / "validation_findings.jsonl"
+        self._recs_path = _validations_dir / "validation_recommendations.jsonl"
         self._maturity_threshold = maturity_threshold
 
     # ------------------------------------------------------------------

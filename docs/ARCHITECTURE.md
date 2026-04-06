@@ -1,4 +1,4 @@
-# Ouroboros v4.10.4 — Architecture & Reference
+# Ouroboros v4.10.5 — Architecture & Reference
 
 This document describes every component, page, button, API endpoint, and data flow.
 It is the single source of truth for how the system works. Keep it updated.
@@ -1000,7 +1000,7 @@ ml-models-to-validate/         # inbox (resolved relative to DATA_DIR)
 
 ### Feedback & Evolution
 
-Four-tier feedback: Tier 0 (LLM self-assessment, weight 0.3), Tier 1 (improvement lift), Tier 2 (human, weight 1.0), Tier 3 (LLM cross-check, weight 0.5). Finding quality and recommendation quality tracked as independent dimensions. Graduated evolution gates: early phase (< 20 bundles with feedback) = low bar, mature phase = metric improvement required. Two literature scanning mechanisms: background (static queries, between validations) and per-model (dynamic queries from profile, during pipeline). Per-model researcher uses domain-specific term boost scoring (v4.10.4): `_MIN_RELEVANCE=0.15`, `_DOMAIN_SPECIFIC_TERMS` set provides +0.25/term for shared domain keywords between model task and paper text (capped at +0.5). Synthesis (S9) now receives `data_analysis_note` indicating whether S2.DATA_PROFILING ran and on how many rows, plus evidence-grounded check formatting that injects correlation/temporal/baseline numbers into the LLM prompt.
+Four-tier feedback: Tier 0 (LLM self-assessment, weight 0.3), Tier 1 (improvement lift), Tier 2 (human, weight 1.0), Tier 3 (LLM cross-check, weight 0.5). Finding quality and recommendation quality tracked as independent dimensions. Graduated evolution gates: early phase (< 20 bundles with feedback) = low bar, mature phase = metric improvement required. Two literature scanning mechanisms: background (static queries, between validations) and per-model (dynamic queries from profile, during pipeline). Per-model researcher uses domain-specific term boost scoring (v4.10.4): `_MIN_RELEVANCE=0.15`, `_DOMAIN_SPECIFIC_TERMS` set provides +0.25/term for shared domain keywords between model task and paper text (capped at +0.5). Synthesis (S9) now receives `data_analysis_note` indicating whether S2.DATA_PROFILING ran and on how many rows, plus evidence-grounded check formatting that injects correlation/temporal/baseline numbers into the LLM prompt. `EffectivenessTracker` (v4.10.5) uses `/data/validations/validation_findings.jsonl` as the canonical path for finding/recommendation feedback records. `_run_always_run_checks()` in `ValidationPipeline` dispatches checks tagged `always_run` even when S1 fails — `S2.DATA_PROFILING` is the primary such check.
 
 ### Docker Security
 

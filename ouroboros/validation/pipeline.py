@@ -162,23 +162,12 @@ class ValidationPipeline:
                     checks=[], duration_sec=0.0,
                     error_message="Skipped — S1 reproducibility failed.",
                 ))
-
-        # --- S2 deterministic checks: Run even if S1 failed ---
-        # Checks tagged "always_run" operate on raw data files, not model execution.
-        # They produce quantitative findings even when model code cannot execute.
-        # Currently: S2.DATA_PROFILING. These run by loading checks with the
-        # "always_run" tag and passing sandbox=None (deterministic checks handle this).
-        if not s1_passed and "S2" in active_stages:
-            self._log("S1 failed — running always_run S2 checks (data profiling) on raw data...")
-            s2_det_result = await self._run_always_run_checks("S2", "Performance (data profiling)", profile)
-            if s2_det_result.checks:
-                # Replace the skipped S2 entry added in the sandbox_stages block above
-                stages = [s for s in stages if s.stage != "S2"]
-                stages.append(s2_det_result)
-                self._save_stage(s2_det_result)
-                self._log_stage_result(s2_det_result)
-            else:
-                self._log("No always_run S2 checks found — S2 remains skipped.")
+            # Run always_run checks (deterministic data analysis, no sandbox needed)
+            always_run_result = await self._run_always_run_checks(profile)
+            if always_run_result:
+                stages.append(always_run_result)
+                self._save_stage(always_run_result)
+                self._log_stage_result(always_run_result)
 
         # --- S4, S5, S8: Run even if S1 failed, if in methodology plan ---
         deterministic_stages = [
@@ -263,6 +252,60 @@ class ValidationPipeline:
     # ------------------------------------------------------------------
     # Internals
     # ------------------------------------------------------------------
+
+    async def _run_always_run_checks(self, profile: ModelProfile) -> Optional[ValidationStageResult]:
+        """Run checks tagged 'always_run' without a sandbox.
+
+        These are deterministic checks that operate on raw data files and must
+        not require model code execution. Called when S1 fails so that quantitative
+        data analysis still appears in the report.
+        """
+        import time as _time
+        from ouroboros.validation.check_registry import load_check_function
+
+        # Collect all enabled checks with the 'always_run' tag
+        all_checks = self._check_registry.list_checks(enabled_only=True)
+        always_run = [c for c in all_checks if "always_run" in c.tags]
+        if not always_run:
+            return None
+
+        self._log(f"Running {len(always_run)} always_run check(s) (S1 failed but data analysis proceeds)...")
+        t0 = _time.monotonic()
+        check_results: list[CheckResult] = []
+        for check_meta in always_run:
+            try:
+                run_fn = load_check_function(check_meta, self._repo_dir)
+                result: CheckResult = run_fn(
+                    self._bundle_dir,
+                    profile.to_dict(),
+                    sandbox=None,  # explicitly no sandbox
+                )
+                check_results.append(result)
+                self._log(f"  {check_meta.check_id}: {'PASS' if result.passed else 'FAIL'} — {str(result.details)[:120]}")
+            except Exception as exc:
+                self._log(f"  {check_meta.check_id}: ERROR — {exc}")
+                check_results.append(CheckResult(
+                    check_id=check_meta.check_id,
+                    check_name=check_meta.name,
+                    passed=False,
+                    severity="warning",
+                    score=None,
+                    details=f"Check crashed: {type(exc).__name__}: {exc}",
+                    evidence={},
+                    methodology_version="",
+                    improvement_suggestion=None,
+                ))
+
+        duration = _time.monotonic() - t0
+        any_failed = any(not r.passed for r in check_results)
+        return ValidationStageResult(
+            stage="S2",
+            stage_name="Performance (data analysis)",
+            status="failed" if any_failed else "passed",
+            checks=check_results,
+            duration_sec=round(duration, 2),
+            error_message=None,
+        )
 
     async def _research_model(self, profile: ModelProfile) -> Optional['ModelResearchResult']:
         """Run per-model targeted literature research before methodology planning."""
@@ -473,55 +516,6 @@ class ValidationPipeline:
         path.write_text(
             json.dumps(result.to_dict(), indent=2, ensure_ascii=False),
             encoding="utf-8",
-        )
-
-    async def _run_always_run_checks(
-        self, stage: str, stage_name: str, profile: ModelProfile,
-    ) -> ValidationStageResult:
-        """Run only checks tagged 'always_run' for a given stage, without sandbox.
-
-        Used when S1 fails but we still want deterministic data-analysis checks to run.
-        Checks that need a sandbox will self-skip (they check sandbox is None).
-        """
-        import time as _time
-        from ouroboros.validation.check_registry import load_check_function
-
-        # Load enabled checks for this stage that have the "always_run" tag
-        all_checks = self._check_registry.list_checks(stage=stage, enabled_only=True)
-        always_run_checks = [c for c in all_checks if "always_run" in c.tags]
-
-        results: list[CheckResult] = []
-        start = _time.monotonic()
-
-        for check_meta in always_run_checks:
-            try:
-                fn = load_check_function(check_meta, self._repo_dir)
-                result = fn(self._bundle_dir, profile.to_dict(), None)  # sandbox=None
-            except Exception as exc:
-                result = CheckResult(
-                    check_id=check_meta.check_id,
-                    check_name=check_meta.name,
-                    severity="warning",
-                    passed=False,
-                    score=None,
-                    details=f"Check crashed: {type(exc).__name__}: {exc}",
-                    evidence={"traceback": str(exc)},
-                    methodology_version="seed",
-                    improvement_suggestion=None,
-                )
-            results.append(result)
-
-        duration = _time.monotonic() - start
-        any_failed = any(not r.passed for r in results)
-        status = "failed" if any_failed else "passed"
-
-        return ValidationStageResult(
-            stage=stage,
-            stage_name=stage_name,
-            status=status,
-            checks=results,
-            duration_sec=round(duration, 3),
-            error_message=None,
         )
 
     def _save_report(self, report: ValidationReport) -> None:

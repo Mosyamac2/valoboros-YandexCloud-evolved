@@ -470,7 +470,7 @@ class ModelResearcher:
                 lines.append(f"- [{p.relevance_score:.1f}] {p.title}")
                 lines.append(f"  {p.url}")
         if not result.relevant_papers:
-            lines.append("\n*No sufficiently relevant papers found (min score: 0.3).*")
+            lines.append(f"\n*No sufficiently relevant papers found (min score: {_MIN_RELEVANCE}).*")
         lines.append(f"\nQueries used: {result.queries_used}")
         lines.append("")
 

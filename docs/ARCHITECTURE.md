@@ -919,7 +919,7 @@ and a dedicated web UI tab.
 
 ### Seed Checks (`ouroboros/validation/checks/`)
 
-9 checks registered in `check_manifest.json`. Each exports `run(bundle_dir, model_profile, sandbox) -> CheckResult`.
+10 checks registered in `check_manifest.json`. Each exports `run(bundle_dir, model_profile, sandbox) -> CheckResult`.
 
 | Check | Stage | Type | What it detects |
 |-------|-------|------|-----------------|
@@ -964,7 +964,8 @@ Ingest (ZIP upload or watcher) →
   Dependency installation (sandbox venv) →
   Per-model arxiv research (targeted queries from profile) →
   Methodology planning (qualitative + quantitative blocks) →
-  S1 Reproducibility (HARD GATE for S2-S7) →
+  S1 Reproducibility (HARD GATE for sandbox-dependent S2/S3/S6/S7) →
+    If S1 fails: S2 always_run checks still execute (deterministic data analysis) →
   S2-S8 checks (filtered by methodology plan) →
   S9 Synthesis (hard/soft recommendations) →
   Report generation (JSON + MD with qual/quant sections) →

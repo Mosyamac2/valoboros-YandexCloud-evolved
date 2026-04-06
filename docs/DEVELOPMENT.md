@@ -155,6 +155,7 @@ Before every commit, verify the following:
 - Check IDs follow the pattern `S{N}.{CATEGORY}` (e.g., `S4.TARGET_LEAKAGE`)
 - Checks with `check_type: "sandbox"` must gracefully return "skipped" when `sandbox is None`
 - Heavy dependencies (shap, fairlearn) must be imported lazily inside `run()`, not at module level
+- Tag `"always_run"`: checks tagged `always_run` are dispatched by `ValidationPipeline._run_always_run_checks()` even when S1 (reproducibility) fails. Use for deterministic checks that operate on raw data files only, never on model code execution. These checks MUST handle `sandbox=None` gracefully and must NOT depend on model code running first.
 
 ### Types
 

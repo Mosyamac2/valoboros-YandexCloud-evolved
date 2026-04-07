@@ -69,15 +69,19 @@ else
     cp -a "$APP_DIR/ouroboros/tools/validation_feedback.py" "$REPO_DIR/ouroboros/tools/" 2>/dev/null || true
     cp -a "$APP_DIR/ouroboros/context.py" "$REPO_DIR/ouroboros/" 2>/dev/null || true
 
-    # Restore committed git state that was overwritten by bundle sync
+    # Restore committed git state that was overwritten by bundle sync.
+    # The sync above copies /app -> /repo for a broad set of paths (ouroboros/,
+    # tools/, context.py, etc.), which reverts any evolution commits on those files.
+    # git checkout HEAD -- restores ALL tracked files to committed state,
+    # preserving evolution work regardless of which specific files were evolved.
+    # Exceptions: web/ and prompts/ are intentionally synced from the bundle
+    # (they match the image version) so we exclude them.
     cd "$REPO_DIR"
     if [ -d ".git" ]; then
-        git checkout HEAD -- ouroboros/validation/checks/check_manifest.json \
-            ouroboros/validation/checks/s8_code_smells.py \
-            ouroboros/validation/effectiveness.py \
-            ouroboros/validation/model_researcher.py \
-            ouroboros/validation/pipeline.py 2>/dev/null || true
-        echo "[entrypoint] Restored committed git state for evolved validation files."
+        # Get list of tracked files that git considers modified after the sync
+        # and restore them all to HEAD — this is the general solution.
+        git checkout HEAD -- ouroboros/ docs/ tests/ 2>/dev/null || true
+        echo "[entrypoint] Restored committed git state for all evolved files (ouroboros/, docs/, tests/)."
     fi
 fi
 

@@ -151,7 +151,7 @@ Before every commit, verify the following:
 ### Check Files (`ouroboros/validation/checks/`)
 
 - Each check is a single `.py` file exporting: `def run(bundle_dir: Path, model_profile: dict, sandbox=None) -> CheckResult`
-- `check_manifest.json` is the single source of truth for registered checks
+- `check_manifest.json` is the primary registry for checks, but is NOT the sole runtime source of truth. `CheckRegistry.load_manifest()` supplements it by auto-discovering any `s{N}_{name}.py` files on disk that are absent from the manifest (in-memory only, does not overwrite the manifest). This prevents Docker bundle-sync regressions from silently dropping evolution-added checks.
 - Check IDs follow the pattern `S{N}.{CATEGORY}` (e.g., `S4.TARGET_LEAKAGE`)
 - Checks with `check_type: "sandbox"` must gracefully return "skipped" when `sandbox is None`
 - Heavy dependencies (shap, fairlearn) must be imported lazily inside `run()`, not at module level

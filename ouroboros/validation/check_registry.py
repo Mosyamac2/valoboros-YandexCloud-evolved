@@ -12,7 +12,9 @@ from __future__ import annotations
 import importlib.util
 import json
 import logging
+import re
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -68,15 +70,110 @@ class CheckRegistry:
     # ------------------------------------------------------------------
 
     def load_manifest(self) -> list[ValidationCheck]:
-        """Read check_manifest.json from disk."""
+        """Read check_manifest.json from disk, then auto-register any on-disk
+        check files that are missing from the manifest (self-healing)."""
         if not self._manifest_path.exists():
+            checks: list[ValidationCheck] = []
+        else:
+            try:
+                data = json.loads(self._manifest_path.read_text(encoding="utf-8"))
+                checks = [ValidationCheck.from_dict(entry) for entry in data]
+            except Exception as exc:
+                log.warning("Failed to load check manifest: %s", exc)
+                checks = []
+
+        # Auto-discover .py check files not present in manifest
+        discovered = self._discover_unregistered_checks(checks)
+        if discovered:
+            log.info("Auto-registered %d check(s) from disk: %s",
+                     len(discovered), ", ".join(c.check_id for c in discovered))
+            checks.extend(discovered)
+        return checks
+
+    # ------------------------------------------------------------------
+    # Self-healing: discover checks on disk missing from manifest
+    # ------------------------------------------------------------------
+
+    _CHECK_FILE_RE = re.compile(r"^s(\d+)_(\w+)\.py$")
+
+    def _discover_unregistered_checks(
+        self, existing: list[ValidationCheck],
+    ) -> list[ValidationCheck]:
+        """Scan checks/ dir for s{N}_{name}.py files not in *existing*."""
+        checks_dir = self._checks_dir
+        if not checks_dir.is_dir():
             return []
+
+        known_ids = {c.check_id for c in existing}
+        known_paths = {c.implementation_path for c in existing}
+        discovered: list[ValidationCheck] = []
+
+        for py_file in sorted(checks_dir.glob("s*_*.py")):
+            m = self._CHECK_FILE_RE.match(py_file.name)
+            if not m:
+                continue
+
+            rel_path = f"checks/{py_file.name}"
+            if rel_path in known_paths:
+                continue
+
+            # Try to import the module and read constants
+            check = self._check_from_file(py_file, rel_path, m.group(1), m.group(2))
+            if check is None:
+                continue
+            if check.check_id in known_ids:
+                continue
+
+            discovered.append(check)
+            known_ids.add(check.check_id)
+            known_paths.add(rel_path)
+
+        return discovered
+
+    def _check_from_file(
+        self, path: Path, rel_path: str, stage_num: str, slug: str,
+    ) -> Optional[ValidationCheck]:
+        """Import a check .py file and build a ValidationCheck from its constants."""
+        mod_name = f"_autodisc_{path.stem}"
         try:
-            data = json.loads(self._manifest_path.read_text(encoding="utf-8"))
-            return [ValidationCheck.from_dict(entry) for entry in data]
+            spec = importlib.util.spec_from_file_location(mod_name, str(path))
+            if spec is None or spec.loader is None:
+                return None
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
         except Exception as exc:
-            log.warning("Failed to load check manifest: %s", exc)
-            return []
+            log.warning("Auto-discovery: failed to import %s: %s", path.name, exc)
+            return None
+
+        # Require either CHECK_ID constant or a run() function
+        check_id = getattr(module, "CHECK_ID", None)
+        if check_id is None:
+            # Derive from filename: s2_data_profiling.py -> S2.DATA_PROFILING
+            check_id = f"S{stage_num}.{slug.upper()}"
+
+        if not hasattr(module, "run"):
+            log.debug("Auto-discovery: %s has no run() — skipping", path.name)
+            return None
+
+        stage = getattr(module, "STAGE", f"S{stage_num}")
+        name = getattr(module, "NAME", slug.replace("_", " ").title())
+        description = getattr(module, "DESCRIPTION", f"Auto-discovered check from {path.name}")
+        check_type = getattr(module, "CHECK_TYPE", "deterministic")
+        tags = getattr(module, "TAGS", [])
+
+        return ValidationCheck(
+            check_id=check_id,
+            stage=stage,
+            name=name,
+            description=description,
+            check_type=check_type,
+            enabled=True,
+            created_by="auto_discovery",
+            created_at=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            version=1,
+            tags=list(tags),
+            implementation_path=rel_path,
+        )
 
     def save_manifest(self, checks: list[ValidationCheck]) -> None:
         """Write check_manifest.json to disk."""

@@ -1,4 +1,4 @@
-# Ouroboros v4.10.6 — Architecture & Reference
+# Ouroboros v4.10.7 — Architecture & Reference
 
 This document describes every component, page, button, API endpoint, and data flow.
 It is the single source of truth for how the system works. Keep it updated.
@@ -903,7 +903,7 @@ and a dedicated web UI tab.
 | `code_quality.py` | S8 orchestrator |
 | `synthesis.py` | S9: collects failed checks, generates hard/soft recommendations via LLM |
 | `report.py` | JSON + Markdown report with qualitative/quantitative sections, LLM executive summary |
-| `check_registry.py` | Dynamic check CRUD, tag-based model filtering, check_manifest.json |
+| `check_registry.py` | Dynamic check CRUD, tag-based model filtering, check_manifest.json. **Self-healing:** `load_manifest()` auto-discovers any `s{N}_{name}.py` check files present on disk but absent from the manifest (reads `CHECK_ID`, `STAGE`, `NAME`, `DESCRIPTION`, `CHECK_TYPE`, `TAGS` constants; in-memory only, does not overwrite manifest). Prevents bundle-sync regressions from silently disabling evolution-added checks. |
 
 ### Learning & Evolution (`ouroboros/validation/`)
 
@@ -1005,3 +1005,11 @@ Four-tier feedback: Tier 0 (LLM self-assessment, weight 0.3), Tier 1 (improvemen
 ### Docker Security
 
 In Docker deployment, 5 safety-critical files are bind-mounted as read-only: `BIBLE.md`, `ouroboros/safety.py`, `ouroboros/tools/registry.py`, `prompts/SAFETY.md`, `ouroboros/validation/sandbox.py`. Container runs as non-root user with `cap_drop: ALL` + `cap_add: SYS_ADMIN`. Resource limits: 6GB RAM, 4 CPU.
+
+### Docker Entrypoint (`docker-entrypoint.sh`)
+
+The entrypoint handles two cases:
+- **First run** (no `/repo/server.py`): copies full codebase from `/app/` to `/repo/`, initializes git.
+- **Subsequent runs** (repo exists): syncs web/prompts/validation from `/app/`, then runs
+  `git checkout HEAD` to restore committed evolution work that was overwritten by the sync.
+  This git-aware restore prevents the Docker bundle sync from reverting evolved validation files.

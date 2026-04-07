@@ -480,6 +480,7 @@ Full text: [BIBLE.md](BIBLE.md)
 
 | Version | Date | Description |
 |---------|------|-------------|
+| 4.10.7 | 2026-04-07 | Evolution #20: Docker bundle sync fix (git-aware entrypoint + self-healing check registry) |
 | 4.10.6 | 2026-04-06 | Evolution #4: Arxiv domain boost — lowers relevance threshold from 0.3 to 0.15, adds 5 domain-specific term lists (financial, tabular_ml, nlp, time_series, medical) that boost relevance score +0.2 per matching domain. Fixes the root cause of financial/NLP models getting muscle-fatigue and microgravity papers. Notebook cell ordering detection — new AST-based check in S8 (`_check_notebook_cell_order`) detects forward references (variable used in cell N before defined in cell N+k), severity=critical. Catches the consumer-loans `NameError` class automatically. 18 new tests, 45 total passing. |
 | 4.10.5 | 2026-04-06 | Evolution #3: Fix three regressions from Docker bundle sync: (1) restore `S2.DATA_PROFILING` to `check_manifest.json` with `always_run` tag, (2) add `_run_always_run_checks()` to pipeline so deterministic data analysis runs even when S1 fails, (3) fix `EffectivenessTracker` path bug (`/data/validation_findings.jsonl` → `/data/validations/validation_findings.jsonl`). Platform now correctly reports 3 completed validations (was 0). |
 | 4.10.4 | 2026-04-06 | Evolution #2: Restore S2.DATA_PROFILING manifest registration and pipeline after Docker bundle sync regression; fix CONSCIOUSNESS.md stale tool references; update validation UI drag-drop and list endpoints. |

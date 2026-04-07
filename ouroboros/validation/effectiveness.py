@@ -291,13 +291,31 @@ class EffectivenessTracker:
     # Platform-level
     # ------------------------------------------------------------------
 
+    def _get_registered_check_ids(self) -> set[str] | None:
+        """Return set of check IDs registered in the manifest, or None if unavailable."""
+        try:
+            from ouroboros.validation.check_registry import CheckRegistry
+            import ouroboros.validation as _val_pkg
+            # CheckRegistry expects the repo root; validation/ is 2 levels above checks/
+            repo_root = Path(_val_pkg.__file__).parent.parent.parent
+            registry = CheckRegistry(repo_root)
+            checks = registry.load_manifest()
+            ids = {c.check_id for c in checks if c.enabled}
+            return ids if ids else None
+        except Exception:
+            return None
+
     def get_platform_metrics(self) -> PlatformMetrics:
         findings = self._load_findings()
         recs = self._load_recommendations()
         bundles = {r.bundle_id for r in findings}
 
-        # Mean finding precision across checks
+        # Mean finding precision across checks — filter phantom (unregistered) check IDs
+        registered = self._get_registered_check_ids()
         check_ids = {r.check_id for r in findings}
+        if registered:
+            check_ids = {cid for cid in check_ids if cid in registered}
+
         precisions = []
         for cid in check_ids:
             s = self.get_finding_stats(cid)
@@ -325,11 +343,20 @@ class EffectivenessTracker:
     def get_evolution_targets(self) -> list[EvolutionTarget]:
         targets: list[EvolutionTarget] = []
         phase = self.maturity_phase
+        registered = self._get_registered_check_ids()
 
-        underperformers = self.get_underperformers(
-            min_samples=1 if phase == "early" else 5,
-            max_precision=0.3 if phase == "early" else 0.5,
+        # get_underperformers scans all check IDs; filter phantoms here before scoring
+        all_check_ids = {r.check_id for r in self._load_findings()}
+        candidate_ids = (
+            {cid for cid in all_check_ids if cid in registered}
+            if registered else all_check_ids
         )
+
+        underperformers = [
+            cid for cid in candidate_ids
+            if self.get_finding_stats(cid).precision < (0.3 if phase == "early" else 0.5)
+            and self.get_finding_stats(cid).times_triggered >= (1 if phase == "early" else 5)
+        ]
         for cid in underperformers:
             stats = self.get_finding_stats(cid)
             targets.append(EvolutionTarget(

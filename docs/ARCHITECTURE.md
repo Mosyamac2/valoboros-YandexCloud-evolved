@@ -1,4 +1,4 @@
-# Ouroboros v4.10.8 — Architecture & Reference
+# Ouroboros v4.10.9 — Architecture & Reference
 
 This document describes every component, page, button, API endpoint, and data flow.
 It is the single source of truth for how the system works. Keep it updated.
@@ -998,9 +998,17 @@ ml-models-to-validate/         # inbox (resolved relative to DATA_DIR)
   .valoboros_processed.json    # processed tracking
 ```
 
+### Utility Scripts (`scripts/`)
+
+One-off operational scripts for data migration and maintenance. Not part of the normal pipeline.
+
+| Script | Purpose |
+|--------|---------|
+| `scripts/backfill_self_assessment.py` | Re-applies the current self-assessment heuristic to all existing bundle reports. Appends corrected `true_positive`/`false_positive` records to `validation_findings.jsonl`. Run after heuristic changes (e.g., Evolution #21) to retroactively fix historical findings. Supports `--dry-run`. |
+
 ### Feedback & Evolution
 
-Four-tier feedback: Tier 0 (LLM self-assessment, weight 0.3), Tier 1 (improvement lift), Tier 2 (human, weight 1.0), Tier 3 (LLM cross-check, weight 0.5). Finding quality and recommendation quality tracked as independent dimensions. Graduated evolution gates: early phase (< 20 bundles with feedback) = low bar, mature phase = metric improvement required. Two literature scanning mechanisms: background (static queries, between validations) and per-model (dynamic queries from profile, during pipeline). Per-model researcher uses keyword-heuristic relevance scoring with `_MIN_RELEVANCE=0.15` (lowered from 0.3 in v4.10.6). Domain-specific term boost (`_DOMAIN_BOOST_TERMS`): 5 domain lists (financial, tabular_ml, nlp, time_series, medical) add +0.2 when a domain matches both the model profile and the paper text, so domain-relevant papers pass the threshold even without exact framework/algorithm name matches. Papers scoring below `_MIN_RELEVANCE` are excluded from risk insights. `EffectivenessTracker` (v4.10.5) uses `/data/validations/validation_findings.jsonl` as the canonical path for finding/recommendation feedback records (not `/data/validation_findings.jsonl`). `_run_always_run_checks()` in `ValidationPipeline` dispatches checks tagged `always_run` even when S1 fails — `S2.DATA_PROFILING` is the primary such check, providing quantitative data analysis (feature-target correlations, temporal leakage, naïve baseline) without requiring model code execution.
+Four-tier feedback: Tier 0 (LLM self-assessment, weight 0.3), Tier 1 (improvement lift), Tier 2 (human, weight 1.0), Tier 3 (LLM cross-check, weight 0.5). Finding quality and recommendation quality tracked as independent dimensions. Graduated evolution gates: early phase (< 20 bundles with feedback) = low bar, mature phase = metric improvement required. `EffectivenessTracker.get_platform_metrics()` and `get_evolution_targets()` filter check IDs against the live manifest (via `_get_registered_check_ids()`), excluding legacy phantom IDs synthesized by old S9 runs that no longer correspond to registered checks — this prevents stale FP records from polluting precision calculations. Two literature scanning mechanisms: background (static queries, between validations) and per-model (dynamic queries from profile, during pipeline). Per-model researcher uses keyword-heuristic relevance scoring with `_MIN_RELEVANCE=0.15` (lowered from 0.3 in v4.10.6). Domain-specific term boost (`_DOMAIN_BOOST_TERMS`): 5 domain lists (financial, tabular_ml, nlp, time_series, medical) add +0.2 when a domain matches both the model profile and the paper text, so domain-relevant papers pass the threshold even without exact framework/algorithm name matches. Papers scoring below `_MIN_RELEVANCE` are excluded from risk insights. `EffectivenessTracker` (v4.10.5) uses `/data/validations/validation_findings.jsonl` as the canonical path for finding/recommendation feedback records (not `/data/validation_findings.jsonl`). `_run_always_run_checks()` in `ValidationPipeline` dispatches checks tagged `always_run` even when S1 fails — `S2.DATA_PROFILING` is the primary such check, providing quantitative data analysis (feature-target correlations, temporal leakage, naïve baseline) without requiring model code execution.
 
 ### Docker Security
 

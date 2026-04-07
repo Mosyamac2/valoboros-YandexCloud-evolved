@@ -55,6 +55,13 @@ async def run_self_assessment(
         log.warning("LLM self-assessment failed, using heuristic: %s", exc)
         assessments = _heuristic_assessment(failed_checks)
 
+    # Build check_id → details lookup for finding_text
+    details_by_id: dict[str, str] = {}
+    for stage in report.stages:
+        for check in stage.checks:
+            if not check.passed:
+                details_by_id[check.check_id] = (check.details or "")[:500]
+
     # Record in effectiveness tracker
     for a in assessments:
         tracker.record_self_assessment(
@@ -62,6 +69,7 @@ async def run_self_assessment(
             bundle_id=report.bundle_id,
             likely_verdict=a["verdict"],
             reasoning=a.get("reasoning", ""),
+            finding_text=details_by_id.get(a["check_id"], ""),
         )
 
     return assessments
@@ -103,19 +111,43 @@ async def _call_llm_assessment(
     return json.loads(text.strip())
 
 
+_STRUCTURAL_PREFIXES = ("S4.", "S0.FUTURE_DATE")
+_NUMERIC_EVIDENCE_RE = None
+
+
+def _has_numeric_evidence(details: str) -> bool:
+    """Check if details contain specific numeric evidence (numbers, percentages, r=)."""
+    import re
+    global _NUMERIC_EVIDENCE_RE
+    if _NUMERIC_EVIDENCE_RE is None:
+        _NUMERIC_EVIDENCE_RE = re.compile(r'\d+\.\d+|r\s*=|percent|\d+%')
+    return bool(_NUMERIC_EVIDENCE_RE.search(details or ""))
+
+
 def _heuristic_assessment(failed_checks: list[CheckResult]) -> list[dict[str, Any]]:
-    """Simple heuristic when LLM is unavailable: critical = likely TP, info = likely FP."""
+    """Heuristic when LLM is unavailable. Deterministic checks that fire are usually real."""
     results = []
     for c in failed_checks:
+        details = c.details or ""
         if c.severity == "critical":
             verdict = "likely_tp"
             reasoning = "Critical severity findings are usually genuine issues."
-        elif c.severity == "warning" and c.score is not None and c.score > 0.5:
+        elif c.score is not None and c.score > 0.5:
             verdict = "likely_tp"
-            reasoning = "Warning with high score suggests a real issue."
+            reasoning = f"High score ({c.score:.2f}) suggests a real issue."
+        elif any(c.check_id.startswith(p) for p in _STRUCTURAL_PREFIXES):
+            verdict = "likely_tp"
+            reasoning = "Structural/leakage check — if it fires, it is usually real."
+        elif _has_numeric_evidence(details):
+            verdict = "likely_tp"
+            reasoning = "Details contain specific numeric evidence."
+        elif c.severity == "warning":
+            verdict = "likely_tp"
+            reasoning = "Warnings from deterministic checks are usually real."
         else:
+            # info/pass severity with no other signal
             verdict = "likely_fp"
-            reasoning = "Low severity or no quantitative evidence."
+            reasoning = "Info/pass severity with no supporting evidence."
         results.append({
             "check_id": c.check_id,
             "verdict": verdict,

@@ -97,6 +97,7 @@ class _FindingRecord:
     source: str          # "self_assessed" | "human" | "improvement_inferred" | "cross_check"
     weight: float
     timestamp: str = ""
+    finding_text: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -163,10 +164,12 @@ class EffectivenessTracker:
         verdict: str,
         source: str,
         weight: float,
+        finding_text: str = "",
     ) -> None:
         record = _FindingRecord(
             check_id=check_id, bundle_id=bundle_id, verdict=verdict,
             source=source, weight=weight, timestamp=_utc_now(),
+            finding_text=finding_text,
         )
         self._append_finding(record)
 
@@ -176,9 +179,10 @@ class EffectivenessTracker:
         bundle_id: str,
         likely_verdict: str,
         reasoning: str,
+        finding_text: str = "",
     ) -> None:
         verdict = "true_positive" if likely_verdict.startswith("likely_tp") or likely_verdict == "true_positive" else "false_positive"
-        self.record_finding_feedback(check_id, bundle_id, verdict, "self_assessed", 0.3)
+        self.record_finding_feedback(check_id, bundle_id, verdict, "self_assessed", 0.3, finding_text=finding_text)
 
     def get_finding_stats(self, check_id: str, min_weight: float = 0.0) -> FindingStats:
         records = [r for r in self._load_findings() if r.check_id == check_id and r.weight >= min_weight]
